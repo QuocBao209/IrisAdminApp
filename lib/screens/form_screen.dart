@@ -1,10 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../services/auth_service.dart';
 import 'login_screen.dart';
 import 'history_screen.dart';
 import 'camera_screen.dart';
+import 'statistics_screen.dart';
 
 class FormScreen extends StatefulWidget {
   const FormScreen({super.key});
@@ -18,11 +18,27 @@ class _FormScreenState extends State<FormScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
+  final _heightController = TextEditingController();
+  final _weightController = TextEditingController();
   
   String _gender = 'Nam';
 
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _heightController.dispose();
+    _weightController.dispose();
+    super.dispose();
+  }
+
   void _logout() async {
-    await FirebaseAuth.instance.signOut();
+    try {
+      await AuthService().signOut();
+    } catch (e) {
+      debugPrint('Sign out error: $e');
+    }
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
@@ -41,27 +57,31 @@ class _FormScreenState extends State<FormScreen> {
             phone: _phoneController.text.trim(),
             email: _emailController.text.trim(),
             gender: _gender,
+            height: _heightController.text.trim(),
+            weight: _weightController.text.trim(),
           ),
         ),
       );
     }
   }
 
+  /// Glass card nhẹ — không dùng BackdropFilter.blur (nặng GPU trên máy ảo)
   Widget _buildGlassCard({required Widget child}) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.all(20.0),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+    return Container(
+      padding: const EdgeInsets.all(20.0),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
-          child: child,
-        ),
+        ],
       ),
+      child: child,
     );
   }
 
@@ -73,6 +93,16 @@ class _FormScreenState extends State<FormScreen> {
         title: const Text('Data Collection', style: TextStyle(fontWeight: FontWeight.w600)),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.bar_chart_rounded, color: Color(0xFF00E5FF)),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const StatisticsScreen()),
+            );
+          },
+          tooltip: 'Statistics',
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.history, color: Color(0xFF00E5FF)),
@@ -123,6 +153,7 @@ class _FormScreenState extends State<FormScreen> {
                           TextFormField(
                             controller: _nameController,
                             style: const TextStyle(color: Colors.white),
+                            textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Full Name',
                               labelStyle: TextStyle(color: Colors.white70),
@@ -134,6 +165,7 @@ class _FormScreenState extends State<FormScreen> {
                           TextFormField(
                             controller: _phoneController,
                             style: const TextStyle(color: Colors.white),
+                            textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Phone Number',
                               labelStyle: TextStyle(color: Colors.white70),
@@ -146,12 +178,45 @@ class _FormScreenState extends State<FormScreen> {
                           TextFormField(
                             controller: _emailController,
                             style: const TextStyle(color: Colors.white),
+                            textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Email (Optional)',
                               labelStyle: TextStyle(color: Colors.white70),
                               prefixIcon: Icon(Icons.email, color: Colors.white70),
                             ),
                             keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _heightController,
+                                  style: const TextStyle(color: Colors.white),
+                                  textInputAction: TextInputAction.next,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Height (cm)',
+                                    labelStyle: TextStyle(color: Colors.white70),
+                                    prefixIcon: Icon(Icons.height, color: Colors.white70),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _weightController,
+                                  style: const TextStyle(color: Colors.white),
+                                  textInputAction: TextInputAction.done,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Weight (kg)',
+                                    labelStyle: TextStyle(color: Colors.white70),
+                                    prefixIcon: Icon(Icons.monitor_weight_outlined, color: Colors.white70),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 24),
                           Row(
@@ -185,6 +250,7 @@ class _FormScreenState extends State<FormScreen> {
                     ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.1, end: 0),
                     
                     const SizedBox(height: 48),
+                    // Animation đơn giản, không repeat() để tránh chiếm CPU
                     ElevatedButton.icon(
                       onPressed: _startScan,
                       icon: const Icon(Icons.radar, size: 28),
@@ -194,9 +260,7 @@ class _FormScreenState extends State<FormScreen> {
                         shadowColor: const Color(0xFF00E5FF),
                         elevation: 12,
                       ),
-                    ).animate(onPlay: (controller) => controller.repeat(reverse: true))
-                     .scaleXY(end: 1.02, duration: 1000.ms)
-                     .shimmer(duration: 2000.ms, color: Colors.white54),
+                    ).animate().fadeIn(delay: 400.ms).scaleXY(begin: 0.95, end: 1.0, duration: 300.ms),
                   ],
                 ),
               ),

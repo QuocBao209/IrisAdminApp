@@ -1,8 +1,6 @@
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -12,7 +10,7 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  List<Directory> _patientDirs = [];
+  List<dynamic> _patientDirs = [];
   bool _isLoading = true;
 
   @override
@@ -36,35 +34,35 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (docDir != null) {
         String targetDirPath = '${docDir.path}/iris_data';
         Directory targetDir = Directory(targetDirPath);
-        
+
         if (await targetDir.exists()) {
           List<FileSystemEntity> entities = targetDir.listSync();
           _patientDirs = entities.whereType<Directory>().toList();
-          // Sort by name descending (temporary proxy for newest)
-          _patientDirs.sort((a, b) => b.path.compareTo(a.path));
+          _patientDirs.sort((a, b) => (b as Directory).path.compareTo((a as Directory).path));
         }
       }
     } catch (e) {
-      debugPrint('Lỗi tải lịch sử: $e');
+      debugPrint('Error loading history: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Widget _buildGlassCard({required Widget child}) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+  Widget _buildCard({required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          child: child,
-        ),
+        ],
       ),
+      child: child,
     );
   }
 
@@ -75,12 +73,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
       appBar: AppBar(
         title: const Text('Collection History', style: TextStyle(fontWeight: FontWeight.w600)),
         backgroundColor: Colors.transparent,
-        elevation: 0,
         foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
       ),
       body: Stack(
         children: [
-          // Background Gradient
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -94,15 +92,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF)))
                 : _patientDirs.isEmpty
-                    ? Center(
+                    ? const Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(Icons.folder_open, size: 80, color: Colors.white54)
-                                .animate().fadeIn(duration: 800.ms).slideY(begin: 0.2, end: 0),
-                            const SizedBox(height: 16),
-                            const Text('No Data', style: TextStyle(fontSize: 18, color: Colors.white70))
-                                .animate().fadeIn(delay: 200.ms),
+                            Icon(Icons.folder_open, size: 80, color: Colors.white54),
+                            SizedBox(height: 16),
+                            Text('No Data', style: TextStyle(fontSize: 18, color: Colors.white70)),
                           ],
                         ),
                       )
@@ -110,12 +106,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         padding: const EdgeInsets.all(16),
                         itemCount: _patientDirs.length,
                         itemBuilder: (context, index) {
-                          String dirName = _patientDirs[index].path.split('/').last;
+                          final item = _patientDirs[index];
+                          String dirName = item is Directory ? item.path.split('/').last : item.toString();
                           String initial = dirName.isNotEmpty ? dirName[0].toUpperCase() : '?';
-                          
+
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12.0),
-                            child: _buildGlassCard(
+                            child: _buildCard(
                               child: ListTile(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                                 leading: CircleAvatar(
@@ -143,13 +140,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (context) => PatientDetailScreen(patientDir: _patientDirs[index]),
+                                      builder: (context) => AdminExplorerScreen(
+                                        currentDir: item is Directory ? item : null,
+                                        title: dirName,
+                                      ),
                                     ),
                                   );
                                 },
                               ),
                             ),
-                          ).animate().fadeIn(delay: (100 * index).ms).slideX(begin: 0.1, end: 0);
+                          );
                         },
                       ),
           ),
@@ -159,133 +159,217 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 }
 
-class PatientDetailScreen extends StatefulWidget {
-  final Directory patientDir;
+class AdminExplorerScreen extends StatefulWidget {
+  final Directory? currentDir;
+  final String title;
 
-  const PatientDetailScreen({super.key, required this.patientDir});
+  const AdminExplorerScreen({super.key, this.currentDir, required this.title});
 
   @override
-  State<PatientDetailScreen> createState() => _PatientDetailScreenState();
+  State<AdminExplorerScreen> createState() => _AdminExplorerScreenState();
 }
 
-class _PatientDetailScreenState extends State<PatientDetailScreen> {
-  List<File> _images = [];
+class _AdminExplorerScreenState extends State<AdminExplorerScreen> {
+  List<dynamic> _dirs = [];
+  List<dynamic> _files = [];
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadImages();
+    _loadData();
   }
 
-  Future<void> _loadImages() async {
+  Future<void> _loadData() async {
     try {
-      List<File> files = [];
-      List<FileSystemEntity> dateDirs = widget.patientDir.listSync();
-      for (var dateDir in dateDirs) {
-        if (dateDir is Directory) {
-          List<FileSystemEntity> imageFiles = dateDir.listSync();
-          for (var img in imageFiles) {
-            if (img is File && img.path.endsWith('.jpg')) {
-              files.add(img);
-            }
-          }
-        }
+      if (widget.currentDir != null) {
+        List<FileSystemEntity> entities = widget.currentDir!.listSync();
+        _dirs = entities.whereType<Directory>().toList();
+        _files = entities.whereType<File>().where((f) => f.path.endsWith('.jpg')).toList();
       }
-      setState(() {
-        _images = files;
-      });
     } catch (e) {
-      debugPrint('Error loading details: $e');
+      debugPrint('Error loading explorer: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Widget _buildGlassCard({required Widget child}) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+  Widget _buildCard({required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-          child: child,
-        ),
+        ],
       ),
+      child: child,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    String title = widget.patientDir.path.split('/').last;
-
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+        title: Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         backgroundColor: Colors.transparent,
-        elevation: 0,
         foregroundColor: Colors.white,
+        elevation: 0,
       ),
       body: Stack(
         children: [
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [Color(0xFF2C5364), Color(0xFF203A43), Color(0xFF0F2027)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+                colors: [Color(0xFF0F2027), Color(0xFF203A43), Color(0xFF2C5364)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               ),
             ),
           ),
           SafeArea(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF)))
-                : _images.isEmpty
-                    ? const Center(child: Text('No .jpg image files found', style: TextStyle(color: Colors.white70)))
-                    : GridView.builder(
+                : (_dirs.isEmpty && _files.isEmpty)
+                    ? const Center(child: Text('Empty folder', style: TextStyle(color: Colors.white70, fontSize: 16)))
+                    : ListView(
                         padding: const EdgeInsets.all(16),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 16,
-                          childAspectRatio: 0.8,
-                        ),
-                        itemCount: _images.length,
-                        itemBuilder: (context, index) {
-                          File imgFile = _images[index];
-                          String fileName = imgFile.path.split('/').last;
-                          return _buildGlassCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                                    child: Image.file(imgFile, fit: BoxFit.cover),
+                        children: [
+                          // Render Directories
+                          ..._dirs.map((dirItem) {
+                            String dirName = dirItem is Directory ? dirItem.path.split('/').last : dirItem.toString();
+
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 12.0),
+                              child: _buildCard(
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                                  leading: const Icon(Icons.folder_rounded, color: Color(0xFF00E5FF), size: 32),
+                                  title: Text(
+                                    dirName,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
                                   ),
+                                  trailing: const Icon(Icons.chevron_right, color: Colors.white70),
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => AdminExplorerScreen(
+                                          currentDir: dirItem is Directory ? dirItem : null,
+                                          title: dirName,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: Text(
-                                    fileName,
-                                    style: const TextStyle(fontSize: 10, color: Colors.white),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
+                              ),
+                            );
+                          }),
+
+                          if (_dirs.isNotEmpty && _files.isNotEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8.0),
+                              child: Divider(color: Colors.white24),
                             ),
-                          ).animate().fadeIn(delay: (50 * index).ms).scaleXY(begin: 0.9, end: 1.0);
-                        },
+
+                          // Render Files in Grid
+                          if (_files.isNotEmpty)
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
+                                childAspectRatio: 0.8,
+                              ),
+                              itemCount: _files.length,
+                              itemBuilder: (context, index) {
+                                final item = _files[index];
+                                String fileName = item is File ? item.path.split('/').last : item.toString();
+
+                                return GestureDetector(
+                                  onTap: () {
+                                    if (item is File) {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => FullScreenImageScreen(imageFile: item),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: _buildCard(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        Expanded(
+                                          child: ClipRRect(
+                                            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                                            child: item is File
+                                                ? Image.file(item, fit: BoxFit.cover)
+                                                : Container(
+                                                    color: Colors.white10,
+                                                    child: const Icon(Icons.image, size: 40, color: Colors.white70),
+                                                  ),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.all(8.0),
+                                          child: Text(
+                                            fileName,
+                                            style: const TextStyle(fontSize: 10, color: Colors.white),
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
                       ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class FullScreenImageScreen extends StatelessWidget {
+  final File imageFile;
+
+  const FullScreenImageScreen({super.key, required this.imageFile});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: Text(
+          imageFile.path.split('/').last,
+          style: const TextStyle(fontSize: 16),
+        ),
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          panEnabled: true,
+          minScale: 0.5,
+          maxScale: 4.0,
+          child: Image.file(imageFile),
+        ),
       ),
     );
   }

@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'services/auth_service.dart';
 import 'screens/login_screen.dart';
 import 'screens/form_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   try {
-    await Firebase.initializeApp();
+    await AuthService.init().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () => debugPrint('AuthService.init() timed out, continuing...'),
+    );
   } catch (e) {
-    debugPrint('Firebase init error: $e');
+    debugPrint('AuthService init error: $e');
   }
 
   runApp(const MyApp());
@@ -29,13 +30,12 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         brightness: Brightness.dark,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00E5FF), // Cyan/Neon
+          seedColor: const Color(0xFF00E5FF),
           brightness: Brightness.dark,
           surface: const Color(0xFF0A0E21),
-          background: const Color(0xFF0A0E21),
         ),
         useMaterial3: true,
-        textTheme: GoogleFonts.outfitTextTheme(ThemeData.dark().textTheme),
+        fontFamily: 'Roboto',
         appBarTheme: const AppBarTheme(
           centerTitle: true,
           elevation: 0,
@@ -44,14 +44,14 @@ class MyApp extends StatelessWidget {
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: Colors.white.withOpacity(0.05),
+          fillColor: Colors.white.withValues(alpha: 0.05),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide.none,
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+            borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
@@ -62,7 +62,7 @@ class MyApp extends StatelessWidget {
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             elevation: 8,
-            shadowColor: const Color(0xFF00E5FF).withOpacity(0.5),
+            shadowColor: const Color(0xFF00E5FF).withValues(alpha: 0.5),
             backgroundColor: const Color(0xFF00E5FF),
             foregroundColor: Colors.black,
             shape: RoundedRectangleBorder(
@@ -72,33 +72,9 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const AuthWrapper(),
+      home: (AuthService.isLoggedIn && AuthService.isAdmin)
+          ? const FormScreen()
+          : const LoginScreen(),
     );
-  }
-}
-
-class AuthWrapper extends StatelessWidget {
-  const AuthWrapper({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    // Nếu chưa cấu hình Firebase, FirebaseAuth.instance có thể throw.
-    try {
-      return StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
-          }
-          if (snapshot.hasData) {
-            return const FormScreen();
-          }
-          return const LoginScreen();
-        },
-      );
-    } catch (e) {
-      // Fallback khi Firebase chưa được setup
-      return const LoginScreen();
-    }
   }
 }

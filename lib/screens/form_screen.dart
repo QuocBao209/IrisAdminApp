@@ -16,8 +16,6 @@ class FormScreen extends StatefulWidget {
 class _FormScreenState extends State<FormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _emailController = TextEditingController();
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
   
@@ -26,8 +24,6 @@ class _FormScreenState extends State<FormScreen> {
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
-    _emailController.dispose();
     _heightController.dispose();
     _weightController.dispose();
     super.dispose();
@@ -54,8 +50,6 @@ class _FormScreenState extends State<FormScreen> {
         MaterialPageRoute(
           builder: (context) => CameraScreen(
             name: _nameController.text.trim(),
-            phone: _phoneController.text.trim(),
-            email: _emailController.text.trim(),
             gender: _gender,
             height: _heightController.text.trim(),
             weight: _weightController.text.trim(),
@@ -162,31 +156,6 @@ class _FormScreenState extends State<FormScreen> {
                             validator: (value) => value!.isEmpty ? 'Please enter full name' : null,
                           ),
                           const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _phoneController,
-                            style: const TextStyle(color: Colors.white),
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Phone Number',
-                              labelStyle: TextStyle(color: Colors.white70),
-                              prefixIcon: Icon(Icons.phone, color: Colors.white70),
-                            ),
-                            keyboardType: TextInputType.phone,
-                            validator: (value) => value!.isEmpty ? 'Please enter phone number' : null,
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _emailController,
-                            style: const TextStyle(color: Colors.white),
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Email (Optional)',
-                              labelStyle: TextStyle(color: Colors.white70),
-                              prefixIcon: Icon(Icons.email, color: Colors.white70),
-                            ),
-                            keyboardType: TextInputType.emailAddress,
-                          ),
-                          const SizedBox(height: 16),
                           Row(
                             children: [
                               Expanded(
@@ -250,7 +219,6 @@ class _FormScreenState extends State<FormScreen> {
                     ).animate().fadeIn(delay: 200.ms).slideY(begin: 0.1, end: 0),
                     
                     const SizedBox(height: 48),
-                    // Animation đơn giản, không repeat() để tránh chiếm CPU
                     ElevatedButton.icon(
                       onPressed: _startScan,
                       icon: const Icon(Icons.radar, size: 28),

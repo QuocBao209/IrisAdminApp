@@ -42,6 +42,7 @@ dependencies:
   flutter_animate: ^4.5.2
   http: ^1.2.1
   shared_preferences: ^2.3.2
+  image: ^4.5.4
 
 
 dev_dependencies:

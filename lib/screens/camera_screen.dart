@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/eye_side.dart';
 import '../services/health_info_service.dart';
+import 'processing_screen.dart';
 
 class CameraScreen extends StatefulWidget {
   final bool isAdminFlow;
@@ -272,8 +273,6 @@ class _CameraScreenState extends State<CameraScreen>
       // Lưu thông tin form lên backend CSDL health_information
       await HealthInfoService.saveHealthInformation(
         name: widget.effectiveName,
-        phone: widget.effectivePhone,
-        email: widget.effectiveEmail,
         gender: widget.effectiveGender,
         height: widget.effectiveHeight,
         weight: widget.effectiveWeight,
@@ -310,7 +309,7 @@ class _CameraScreenState extends State<CameraScreen>
       _isScanning = false;
     });
 
-    await _saveImageToPhone(imagePath, side ?? _selectedEyeSide);
+    await _showDiagnosisStatusDialog(imagePath, side: side ?? _selectedEyeSide, isFromGallery: false);
 
     if (!mounted) return;
 
@@ -318,10 +317,208 @@ class _CameraScreenState extends State<CameraScreen>
       _isNavigatingToProcessing = false;
       _isAutoCapturing = false;
       _hasPreviewFrame = false;
-      _hintMessage = 'Press Start to scan again';
+      _hintMessage = 'Bấm Start để quét lại';
     });
+  }
 
-    Navigator.pop(context);
+  Future<void> _showDiagnosisStatusDialog(
+    String imagePath, {
+    EyeSide? side,
+    bool isFromGallery = false,
+  }) async {
+    EyeSide selectedEyeSideInDialog = side ?? _selectedEyeSide;
+    final eyeSideText = selectedEyeSideInDialog == EyeSide.left ? 'Mắt Trái' : 'Mắt Phải';
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF203A43),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Text(
+                'Xác Nhận & Chẩn Đoán',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                textAlign: TextAlign.center,
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      File(imagePath),
+                      width: 130,
+                      height: 130,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // If picking from gallery: Allow selecting Left / Right Eye position
+                  if (isFromGallery) ...[
+                    const Text(
+                      'Xác định vị trí mắt:',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ChoiceChip(
+                          avatar: Icon(
+                            Icons.remove_red_eye,
+                            size: 16,
+                            color: selectedEyeSideInDialog == EyeSide.left ? Colors.black : Colors.white70,
+                          ),
+                          label: const Text('Mắt Trái'),
+                          selected: selectedEyeSideInDialog == EyeSide.left,
+                          selectedColor: const Color(0xFF00E5FF),
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                          labelStyle: TextStyle(
+                            color: selectedEyeSideInDialog == EyeSide.left ? Colors.black : Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                          onSelected: (selected) {
+                            if (selected) {
+                              setDialogState(() => selectedEyeSideInDialog = EyeSide.left);
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 10),
+                        ChoiceChip(
+                          avatar: Icon(
+                            Icons.remove_red_eye,
+                            size: 16,
+                            color: selectedEyeSideInDialog == EyeSide.right ? Colors.black : Colors.white70,
+                          ),
+                          label: const Text('Mắt Phải'),
+                          selected: selectedEyeSideInDialog == EyeSide.right,
+                          selectedColor: const Color(0xFF00E5FF),
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
+                          labelStyle: TextStyle(
+                            color: selectedEyeSideInDialog == EyeSide.right ? Colors.black : Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                          onSelected: (selected) {
+                            if (selected) {
+                              setDialogState(() => selectedEyeSideInDialog = EyeSide.right);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    // Hardware Scan: Show read-only Eye Badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00E5FF).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'Mắt đã quét: $eyeSideText',
+                        style: const TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Vui lòng chọn kết quả chẩn đoán:',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // 1. Button Negative (Âm tính)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green.shade600,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 42),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.check_circle, size: 20),
+                    label: const Text('Negative (Âm tính)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      _navigateToProcessing(imagePath, selectedEyeSideInDialog, 'negative');
+                    },
+                  ),
+                  const SizedBox(height: 8),
+
+                  // 2. Button Positive (Dương tính)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red.shade600,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 42),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.warning_amber_rounded, size: 20),
+                    label: const Text('Positive (Dương tính)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      _navigateToProcessing(imagePath, selectedEyeSideInDialog, 'positive');
+                    },
+                  ),
+                  const SizedBox(height: 8),
+
+                  // 3. Button Unknown (Chưa xác định)
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.amber.shade700,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 42),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.help_outline, size: 20),
+                    label: const Text('Unknown (Chưa xác định)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      _navigateToProcessing(imagePath, selectedEyeSideInDialog, 'unknown');
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _navigateToProcessing(String imagePath, EyeSide side, String status) {
+    if (!mounted) return;
+
+    Map<String, dynamic> captureMeta = {
+      'rightTotalScore': _rightTotalScore,
+      'rightUsableArea': _rightUsableArea,
+      'rightLiveness': _rightLiveness,
+      'leftTotalScore': _leftTotalScore,
+      'leftUsableArea': _leftUsableArea,
+      'leftLiveness': _leftLiveness,
+    };
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProcessingScreen(
+          imagePath: imagePath,
+          eyeSide: side,
+          diagnosisStatus: status,
+          name: widget.effectiveName,
+          gender: widget.effectiveGender,
+          height: widget.effectiveHeight,
+          weight: widget.effectiveWeight,
+          captureMeta: captureMeta,
+        ),
+      ),
+    );
   }
 
   void _resumeIrisStreams() {
@@ -459,16 +656,13 @@ class _CameraScreenState extends State<CameraScreen>
       );
 
       if (pickedFile != null && mounted) {
-        await _saveImageToPhone(pickedFile.path, _selectedEyeSide);
-        if (mounted) {
-          Navigator.pop(context);
-        }
+        await _showDiagnosisStatusDialog(pickedFile.path, side: _selectedEyeSide, isFromGallery: true);
       }
     } catch (e) {
       debugPrint("Error picking image: $e");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Could not open image gallery: $e")),
+          SnackBar(content: Text("Không thể mở thư viện ảnh: $e")),
         );
       }
     }

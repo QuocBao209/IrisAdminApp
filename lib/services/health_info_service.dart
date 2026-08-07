@@ -6,36 +6,39 @@ import 'api_config.dart';
 class HealthInfoService {
   static Future<bool> saveHealthInformation({
     required String name,
-    required String phone,
-    String? email,
     String? gender,
     String? height,
     String? weight,
   }) async {
     try {
       final url = Uri.parse('${ApiConfig.baseUrl}/health-information');
+      
+      final bodyData = {
+        'name': name,
+        'gender': gender ?? '',
+        'height': height ?? '',
+        'weight': weight ?? '',
+      };
+
+      debugPrint('[HealthInfoService] Sending POST $url with body: $bodyData');
+
       final response = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'name': name,
-          'phone': phone,
-          'email': email,
-          'gender': gender,
-          'height': height,
-          'weight': weight,
-        }),
+        body: jsonEncode(bodyData),
       );
 
+      debugPrint('[HealthInfoService] Response status: ${response.statusCode}, body: ${response.body}');
+
       if (response.statusCode == 200 || response.statusCode == 201) {
-        debugPrint('Lưu thông tin sức khỏe lên backend thành công');
+        debugPrint('[HealthInfoService] Lưu thông tin sức khỏe lên Supabase thành công!');
         return true;
       } else {
-        debugPrint('Lưu thông tin sức khỏe thất bại: ${response.statusCode} - ${response.body}');
+        debugPrint('[HealthInfoService] Thất bại: ${response.statusCode} - ${response.body}');
         return false;
       }
     } catch (e) {
-      debugPrint('Lỗi kết nối API health-information: $e');
+      debugPrint('[HealthInfoService] Lỗi kết nối API health-information: $e');
       return false;
     }
   }

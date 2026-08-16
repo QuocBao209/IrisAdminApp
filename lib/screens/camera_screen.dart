@@ -512,11 +512,13 @@ class _CameraScreenState extends State<CameraScreen>
           eyeSide: side,
           diagnosisStatus: status,
           name: widget.effectiveName,
+          phone: widget.effectivePhone,
           gender: widget.effectiveGender,
           height: widget.effectiveHeight,
           weight: widget.effectiveWeight,
           captureMeta: captureMeta,
         ),
+
       ),
     );
   }

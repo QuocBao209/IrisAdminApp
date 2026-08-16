@@ -8,6 +8,7 @@ class ProcessingScreen extends StatefulWidget {
   final EyeSide eyeSide;
   final String diagnosisStatus; // 'negative', 'positive', or 'unknown'
   final String name;
+  final String phone;
   final String gender;
   final String? height;
   final String? weight;
@@ -19,6 +20,7 @@ class ProcessingScreen extends StatefulWidget {
     required this.eyeSide,
     required this.diagnosisStatus,
     required this.name,
+    required this.phone,
     required this.gender,
     this.height,
     this.weight,
@@ -50,12 +52,14 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
 
     try {
       String eyeSideStr = widget.eyeSide == EyeSide.left ? 'Trai' : 'Phai';
+      debugPrint('[ProcessingScreen] Processing image for name=${widget.name}, phone=${widget.phone}, eyeSide=$eyeSideStr, status=${widget.diagnosisStatus}');
 
-      // Execute ROI segmentation, API update, and save images
+      // Execute ROI segmentation, Firestore Base64 upload, and MongoDB API update
       await _diagnosisService.segmentAndSave(
         fullEyeImagePath: widget.imagePath,
         eyeSideStr: eyeSideStr,
         name: widget.name,
+        phone: widget.phone,
         gender: widget.gender,
         height: widget.height,
         weight: widget.weight,
@@ -68,7 +72,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
         await Future.delayed(Duration(milliseconds: 1800 - elapsed));
       }
     } catch (e) {
-      debugPrint('[Processing] Error during segmentation: $e');
+      debugPrint('[ProcessingScreen] Error during segmentation: $e');
     }
 
     if (!mounted) return;
@@ -158,7 +162,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> with SingleTickerPr
               const CircularProgressIndicator(color: Color(0xFF00E5FF)),
               const SizedBox(height: 20),
               const Text(
-                "Đang phân tách mống mắt & cắt vùng ROI...",
+                "Đang phân tách mống mắt & lưu Firestore...",
                 style: TextStyle(fontSize: 16, color: Colors.white70),
               ),
             ] else ...[

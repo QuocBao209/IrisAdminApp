@@ -12,26 +12,41 @@ class IrisSegmenterDart {
   /// Returns (full iris crop PNG bytes, lung ROI PNG bytes).
   /// Ảnh đầu vào đã CLAHE ở native (K7+CLAHE) — không CLAHE lại khi xuất.
   ({Uint8List irisBytes, Uint8List roiBytes}) process(
-      Uint8List imageBytes, {
-        required String eyeSide,
-      }) {
+    Uint8List imageBytes, {
+    required String eyeSide,
+  }) {
+    final totalStopwatch = Stopwatch()..start();
+    final stageStopwatch = Stopwatch();
+    final Map<String, double> timingsInSeconds = {};
+
+    // 1. Decode & Bake Orientation
+    stageStopwatch.start();
     final decoded = img.decodeImage(imageBytes);
     if (decoded == null) {
       throw Exception('Không đọc được ảnh đầu vào.');
     }
-
     final src = img.bakeOrientation(decoded);
+    timingsInSeconds['1. Decode & Bake Orientation'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
+
+    // 2. Grayscale & Enhancement
+    stageStopwatch.reset();
     final gray = img.grayscale(src);
-    // Chỉ enhance nhẹ cho detect (ảnh đã CLAHE từ máy).
     final enhanced = _enhanceGray(gray);
+    timingsInSeconds['2. Grayscale & Enhance'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
 
+    // 3. Detect Pupil (BFS Dark Blob)
+    stageStopwatch.reset();
     final pupil = _detectPupil(enhanced);
+    timingsInSeconds['3. Detect Pupil (BFS Blob)'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
+
+    // 4. Detect Iris Radius
+    stageStopwatch.reset();
     var irisR = (_detectIrisRadius(enhanced, pupil) * 1.03).round();
+    timingsInSeconds['4. Detect Iris Radius (Gradient)'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
 
-    // 1. Tính tỷ lệ co giãn đồng tử (Pupil Dilation Ratio gamma)
+    // 5. Dynamic Radius & Eyelid Occlusion
+    stageStopwatch.reset();
     final double gamma = pupil.r / irisR.toDouble();
-
-    // 2. Thông số bán kính ĐỘNG theo tỷ lệ co giãn đồng tử
     final double kInner = 0.30 + 0.15 * gamma;
     final double kOuter = 0.85 + 0.08 * gamma;
 
@@ -57,11 +72,10 @@ class IrisSegmenterDart {
       pupil.r,
       irisR,
     );
+    timingsInSeconds['5. Occlusion & Dynamic Radius'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
 
-    debugPrint(
-      '[Segmentation] Mống mắt bị che: ${eyelidOcclusionPct.toStringAsFixed(2)}%',
-    );
-
+    // 6. Unwrap Lung ROI (Bilinear Interpolation)
+    stageStopwatch.reset();
     final roi = _unwrapLungRoi(
       src,
       pupil.x,
@@ -70,11 +84,35 @@ class IrisSegmenterDart {
       rOuter,
       eyeSide,
     );
-    final irisCrop = _cropIris(src, pupil.x, pupil.y, irisR);
+    timingsInSeconds['6. Unwrap Lung ROI (Bilinear)'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
 
-    // PNG lossless — giữ CLAHE native, tránh nén JPEG lần 2.
+    // 7. Crop Iris Mask & Resize
+    stageStopwatch.reset();
+    final irisCrop = _cropIris(src, pupil.x, pupil.y, irisR);
+    timingsInSeconds['7. Crop Iris Mask & Resize'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
+
+    // 8. PNG Lossless Encoding
+    stageStopwatch.reset();
     final irisBytes = Uint8List.fromList(img.encodePng(irisCrop));
     final roiBytes = Uint8List.fromList(img.encodePng(roi));
+    timingsInSeconds['8. PNG Lossless Encoding'] = stageStopwatch.elapsedMicroseconds / 1000000.0;
+
+    totalStopwatch.stop();
+    final double totalSeconds = totalStopwatch.elapsedMicroseconds / 1000000.0;
+
+    // In log chi tiết theo GIÂY
+    debugPrint('\n=================== [BENCHMARK THỜI GIAN XỬ LÝ CẮT ẢNH] ===================');
+    debugPrint('📷 Kích thước ảnh: ${src.width}x${src.height} px | Mắt: $eyeSide');
+    debugPrint('👁️ Mống mắt bị mí mắt che: ${eyelidOcclusionPct.toStringAsFixed(2)}%');
+    debugPrint('-----------------------------------------------------------------------------');
+    timingsInSeconds.forEach((stageName, sec) {
+      final double pct = totalSeconds > 0 ? (sec / totalSeconds) * 100.0 : 0.0;
+      debugPrint(' • ${stageName.padRight(36)}: ${sec.toStringAsFixed(4).padLeft(7)} giây (${pct.toStringAsFixed(1).padLeft(5)}%)');
+    });
+    debugPrint('-----------------------------------------------------------------------------');
+    debugPrint(' ⏱️ TỔNG THỜI GIAN THỰC HIỆN: ${totalSeconds.toStringAsFixed(4)} giây (~${(totalSeconds * 1000).round()} ms)');
+    debugPrint('=============================================================================\n');
+
     return (irisBytes: irisBytes, roiBytes: roiBytes);
   }
 

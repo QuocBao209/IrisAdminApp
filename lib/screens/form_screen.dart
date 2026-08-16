@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:http/http.dart' as http;
+import '../services/api_config.dart';
 import '../services/auth_service.dart';
 import 'login_screen.dart';
 import 'history_screen.dart';
@@ -15,18 +18,63 @@ class FormScreen extends StatefulWidget {
 
 class _FormScreenState extends State<FormScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
   
   String _gender = 'Nam';
+  bool _isCheckingPhone = false;
 
   @override
   void dispose() {
+    _phoneController.dispose();
     _nameController.dispose();
     _heightController.dispose();
     _weightController.dispose();
     super.dispose();
+  }
+
+  Future<void> _checkPhoneDuplicate(String phone) async {
+    final cleanPhone = phone.trim();
+    if (cleanPhone.length < 9) return;
+
+    setState(() => _isCheckingPhone = true);
+    debugPrint('[FormScreen] Checking phone duplicate for: $cleanPhone');
+
+    try {
+      final url = Uri.parse('${ApiConfig.baseUrl}/iris-scans/check-phone/$cleanPhone');
+      final response = await http.get(url);
+
+      debugPrint('[FormScreen] Check phone response status: ${response.statusCode}, body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        if (data['code'] == 'EXISTS' && data['data'] != null) {
+          final patient = data['data'];
+          setState(() {
+            _nameController.text = patient['name'] ?? '';
+            _gender = (patient['gender'] == 'Nu') ? 'Nu' : 'Nam';
+            _heightController.text = patient['height'] ?? '';
+            _weightController.text = patient['weight'] ?? '';
+          });
+
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Đã tìm thấy thông tin bệnh nhân cũ: ${patient['name']}'),
+                backgroundColor: const Color(0xFF00E5FF),
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[FormScreen] Error checking phone duplicate: $e');
+    } finally {
+      if (mounted) setState(() => _isCheckingPhone = false);
+    }
   }
 
   void _logout() async {
@@ -45,10 +93,12 @@ class _FormScreenState extends State<FormScreen> {
 
   void _startScan() {
     if (_formKey.currentState!.validate()) {
+      debugPrint('[FormScreen] Validated! Navigating to CameraScreen with phone: ${_phoneController.text.trim()}, name: ${_nameController.text.trim()}');
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => CameraScreen(
+            phone: _phoneController.text.trim(),
             name: _nameController.text.trim(),
             gender: _gender,
             height: _heightController.text.trim(),
@@ -59,7 +109,6 @@ class _FormScreenState extends State<FormScreen> {
     }
   }
 
-  /// Glass card nhẹ — không dùng BackdropFilter.blur (nặng GPU trên máy ảo)
   Widget _buildGlassCard({required Widget child}) {
     return Container(
       padding: const EdgeInsets.all(20.0),
@@ -81,10 +130,15 @@ class _FormScreenState extends State<FormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final adminName = (AuthService.currentUser?['name'] ?? '').toString().trim();
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Data Collection', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(
+          adminName.isNotEmpty ? adminName : 'Data Collection',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
@@ -117,7 +171,6 @@ class _FormScreenState extends State<FormScreen> {
       ),
       body: Stack(
         children: [
-          // Background Gradient
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -156,6 +209,44 @@ class _FormScreenState extends State<FormScreen> {
                             validator: (value) => value!.isEmpty ? 'Please enter full name' : null,
                           ),
                           const SizedBox(height: 16),
+
+                          TextFormField(
+                            controller: _phoneController,
+                            style: const TextStyle(color: Colors.white),
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.next,
+                            onChanged: (val) {
+                              if (val.trim().length >= 9) {
+                                _checkPhoneDuplicate(val);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: 'Phone Number',
+                              labelStyle: const TextStyle(color: Colors.white70),
+                              prefixIcon: const Icon(Icons.phone, color: Color(0xFF00E5FF)),
+                              suffixIcon: _isCheckingPhone
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: Padding(
+                                        padding: EdgeInsets.all(12.0),
+                                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF00E5FF)),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return 'Vui lòng nhập số điện thoại';
+                              }
+                              if (value.trim().length < 9) {
+                                return 'Số điện thoại phải chứa từ 9-11 chữ số';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 16),
+
                           Row(
                             children: [
                               Expanded(

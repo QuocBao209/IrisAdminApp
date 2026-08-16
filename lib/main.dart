@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'services/auth_service.dart';
 import 'screens/login_screen.dart';
@@ -5,6 +6,24 @@ import 'screens/form_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: 'AIzaSyDummyKeyForIrisImageApp',
+          appId: '1:115078199564539428749:android:irisimage',
+          messagingSenderId: '115078199564539428749',
+          projectId: 'iris-image',
+          storageBucket: 'iris-image.appspot.com',
+        ),
+      );
+    }
+    debugPrint('Firebase initialized successfully for project: iris-image.');
+  } catch (e) {
+    debugPrint('Firebase init warning: $e');
+  }
+
 
   try {
     await AuthService.init().timeout(
@@ -17,6 +36,7 @@ void main() async {
 
   runApp(const MyApp());
 }
+
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});

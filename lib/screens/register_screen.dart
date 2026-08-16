@@ -16,7 +16,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _idController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _secretController = TextEditingController(text: 'iris-admin-bootstrap-change-me');
 
+  bool _obscurePassword = true;
+  bool _obscureSecret = false;
   bool _isLoading = false;
 
   @override
@@ -25,6 +28,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _idController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _secretController.dispose();
     super.dispose();
   }
 
@@ -33,6 +37,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (_idController.text.trim().length < 9) return "Số CCCD phải từ 9 ký tự trở lên";
     if (!_emailController.text.contains('@')) return "Vui lòng nhập địa chỉ email hợp lệ";
     if (_passwordController.text.length < 8) return "Mật khẩu phải từ 8 ký tự trở lên";
+    if (_secretController.text.trim().isEmpty) return "Vui lòng nhập Mã ủy quyền Bác sĩ (Bootstrap Secret)";
     return null;
   }
 
@@ -50,6 +55,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: _passwordController.text.trim(),
       name: _nameController.text.trim(),
       cccd: _idController.text.trim(),
+      bootstrapSecret: _secretController.text.trim(),
     );
 
     if (!mounted) return;
@@ -162,9 +168,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         _buildInputField(
                           controller: _passwordController,
                           label: 'Mật khẩu',
-                          hint: 'Nhập mật khẩu (tối thiểu 6 ký tự)',
+                          hint: 'Nhập mật khẩu (tối thiểu 8 ký tự)',
                           icon: Icons.lock_outline,
-                          isPass: true,
+                          isPass: _obscurePassword,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              color: Colors.white54,
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _buildInputField(
+                          controller: _secretController,
+                          label: 'Mã ủy quyền Bác sĩ (Admin Key)',
+                          hint: 'Nhập mã ủy quyền do bệnh viện cấp...',
+                          icon: Icons.admin_panel_settings_outlined,
+                          isPass: _obscureSecret,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscureSecret ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              color: Colors.white54,
+                              size: 20,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscureSecret = !_obscureSecret;
+                              });
+                            },
+                          ),
                         ),
                         const SizedBox(height: 28),
                         _isLoading
@@ -204,6 +242,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     bool isPass = false,
     bool isNumber = false,
     bool enabled = true,
+    Widget? suffixIcon,
     TextInputType? keyboardType,
   }) {
     return Column(
@@ -224,6 +263,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             hintText: hint,
             hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 14),
             prefixIcon: Icon(icon, color: const Color(0xFF00E5FF)),
+            suffixIcon: suffixIcon,
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.07),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
